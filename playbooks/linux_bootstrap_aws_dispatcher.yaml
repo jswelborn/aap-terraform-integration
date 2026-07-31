@@ -11,13 +11,14 @@
     controller_organization: "HTS SRE"
     aws_source_workflow_name: "Linux-bootstrap-aws"
 
-    aws_expected_workflow_node_count: 7
+    aws_expected_workflow_node_count: 8
     aws_workflow_copy_retries: 15
     aws_workflow_copy_delay: 2
 
     aws_dynamic_credential_job_templates:
       - "Linux-postbuild-aws"
       - "Linux-identity-aws"
+      - "Linux-bootstrap-audit-aws"
 
     aws_bootstrap_limit: "{{ aws_bootstrap_hosts | join(',') }}"
 
@@ -384,10 +385,10 @@
               item.summary_fields.unified_job_template.name
               in aws_dynamic_credential_job_templates
 
-        - name: Validate copied postbuild and identity nodes
+        - name: Validate copied dynamic credential nodes
           ansible.builtin.assert:
             that:
-              - aws_dynamic_credential_nodes | length == 2
+              - aws_dynamic_credential_nodes | length == 3
               - >-
                 aws_dynamic_credential_nodes
                 | selectattr(
@@ -406,10 +407,18 @@
                   )
                 | list
                 | length == 1
+              - >-
+                aws_dynamic_credential_nodes
+                | selectattr(
+                    'job_template_name',
+                    'equalto',
+                    'Linux-bootstrap-audit-aws'
+                  )
+                | list
+                | length == 1
             fail_msg: >-
-              The copied workflow must contain exactly one
-              Linux-postbuild-aws node and exactly one
-              Linux-identity-aws node. Found:
+              The copied workflow must contain exactly one Linux-postbuild-aws,
+              Linux-identity-aws, and Linux-bootstrap-audit-aws node. Found:
               {{
                 aws_dynamic_credential_nodes
                 | map(attribute='job_template_name')
