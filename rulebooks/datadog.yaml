@@ -10,18 +10,18 @@
         port: 5020
 
   rules:
-    - name: Windows Disk Space Alert
+    - name: Receive Datadog disk space alert
       condition: >-
         event.payload.event_type == "disk_space_alert"
         and event.payload.status == "alert"
         and event.payload.device == "C:"
       actions:
-        - run_job_template:
-            name: "Windows Disk Space Remediation"
-            organization: "HTS SRE"
-            job_args:
-              extra_vars:
-                target_host: "{{ event.payload.host }}"
-                drive_letter: "{{ event.payload.device }}"
-                disk_usage: "{{ event.payload.disk_usage | default('unknown') }}"
-                datadog_event: "{{ event.payload }}"
+        - debug:
+            msg:
+              - "Datadog disk space alert received"
+              - "Host: {{ event.payload.host | default('unknown') }}"
+              - "IP: {{ event.payload.ip | default('unknown') }}"
+              - "Device: {{ event.payload.device | default('unknown') }}"
+              - "Disk usage: {{ event.payload.disk_usage | default('unknown') }}"
+              - "Title: {{ event.payload.title | default('unknown') }}"
+              - "Tags: {{ event.payload.tags | default('unknown') }}"
