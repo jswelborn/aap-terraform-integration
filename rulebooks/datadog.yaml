@@ -10,18 +10,8 @@
         port: 5020
 
   rules:
-    - name: Receive Datadog disk space alert
-      condition: >-
-        event.payload.event_type == "disk_space_alert"
-        and event.payload.status == "alert"
-        and event.payload.device == "C:"
+    - name: Inspect Datadog event
+      condition: event is defined
       actions:
         - debug:
-            msg:
-              - "Datadog disk space alert received"
-              - "Host: {{ event.payload.host | default('unknown') }}"
-              - "IP: {{ event.payload.ip | default('unknown') }}"
-              - "Device: {{ event.payload.device | default('unknown') }}"
-              - "Disk usage: {{ event.payload.disk_usage | default('unknown') }}"
-              - "Title: {{ event.payload.title | default('unknown') }}"
-              - "Tags: {{ event.payload.tags | default('unknown') }}"
+            msg: "{{ event }}"
