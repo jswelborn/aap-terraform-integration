@@ -1,0 +1,53 @@
+---
+- name: Remediate Windows C drive disk space
+  hosts: all
+  gather_facts: true
+  become: true
+
+  tasks:
+    - name: Check C drive disk usage before remediation
+      ansible.windows.win_shell: |
+        $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+        [PSCustomObject]@{
+          Drive = $drive.DeviceID
+          SizeGB = [math]::Round($drive.Size / 1GB, 2)
+          FreeGB = [math]::Round($drive.FreeSpace / 1GB, 2)
+          UsedPercent = [math]::Round((1 - ($drive.FreeSpace / $drive.Size)) * 100, 2)
+        } | ConvertTo-Json -Compress
+      register: windows_disk_before
+      changed_when: false
+
+    - name: Show C drive usage before remediation
+      ansible.builtin.debug:
+        msg: "{{ windows_disk_before.stdout | trim }}"
+
+    - name: Check whether C Temp directory exists
+      ansible.windows.win_stat:
+        path: C:\Temp
+      register: windows_temp_directory
+
+    - name: Delete files from C Temp directory
+      ansible.windows.win_shell: |
+        $path = 'C:\Temp'
+
+        Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue |
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+      when:
+        - windows_temp_directory.stat.exists
+        - windows_temp_directory.stat.isdir
+
+    - name: Check C drive disk usage after remediation
+      ansible.windows.win_shell: |
+        $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+        [PSCustomObject]@{
+          Drive = $drive.DeviceID
+          SizeGB = [math]::Round($drive.Size / 1GB, 2)
+          FreeGB = [math]::Round($drive.FreeSpace / 1GB, 2)
+          UsedPercent = [math]::Round((1 - ($drive.FreeSpace / $drive.Size)) * 100, 2)
+        } | ConvertTo-Json -Compress
+      register: windows_disk_after
+      changed_when: false
+
+    - name: Show C drive usage after remediation
+      ansible.builtin.debug:
+        msg: "{{ windows_disk_after.stdout | trim }}"
