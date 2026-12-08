@@ -2,7 +2,6 @@
 - name: Remediate Windows C drive disk space
   hosts: all
   gather_facts: true
-  become: true
 
   tasks:
     - name: Check C drive disk usage before remediation
