@@ -11,7 +11,7 @@
 
   rules:
     - name: Inspect Datadog event
-      condition: event is defined
+      condition: event.payload is defined
       actions:
         - debug:
             msg: "{{ event }}"
