@@ -16,6 +16,7 @@
         and event.payload.status == "Triggered"
         and event.payload.host == "hts001cldjsw001"
         and event.payload.tags is search("device:c:")
+        and event.payload.tags is search("operating_system:windows")
       actions:
         - debug:
             msg:
