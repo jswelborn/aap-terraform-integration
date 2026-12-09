@@ -1,22 +1,50 @@
 # aap-terraform-integration
 
-This repository contains integration and event-driven automation for HCP Terraform and Red Hat Ansible Automation Platform (AAP).
+This repository contains integration and event-driven automation for **HCP Terraform** and **Red Hat Ansible Automation Platform (AAP)**.
 
 The repository provides the automation layer that receives events from external platforms, determines the appropriate action, and launches the corresponding Ansible playbooks or AAP workflows.
 
-> Note: The repository is currently named `aap-terraform-integration`, but its scope is expanding beyond Terraform integrations. The repository will eventually be renamed to `aap-integration`.
+> **Note:** The repository is currently named `aap-terraform-integration`, but its scope is expanding beyond Terraform integrations. The repository will eventually be renamed to `aap-integration`.
 
 ## Architecture
 
 ### HCP Terraform
 
-HCP Terraform → Run Task / Webhook → AAP Event-Driven Ansible → Terraform Rulebook → Post-Apply Automation → AAP Job Templates / Workflows → AWS / Azure
+```text
+HCP Terraform
+      ↓
+Run Task / Webhook
+      ↓
+AAP Event-Driven Ansible
+      ↓
+Terraform Rulebook
+      ↓
+Post-Apply Automation
+      ↓
+AAP Job Templates / Workflows
+      ↓
+AWS / Azure
+```
 
 Terraform automation determines what infrastructure changed and routes the request to the appropriate AAP workflow or playbook.
 
 ### Datadog
 
-Datadog Monitor → Datadog Webhook → AAP Event Stream → Datadog Rulebook → AAP Job Template → Ansible Remediation Playbook → Target Server
+```text
+Datadog Monitor
+      ↓
+Datadog Webhook
+      ↓
+AAP Event Stream
+      ↓
+Datadog Rulebook
+      ↓
+AAP Job Template
+      ↓
+Ansible Remediation Playbook
+      ↓
+Target Server
+```
 
 Datadog automation can respond to infrastructure alerts and launch targeted remediation against the affected server.
 
@@ -46,15 +74,16 @@ Datadog automation can respond to infrastructure alerts and launch targeted reme
 
 Rulebooks define how external events are received and what automation should be triggered.
 
-### rulebooks/terraform.yaml
+| Rulebook | Purpose |
+|---|---|
+| `rulebooks/terraform.yaml` | Listens for HCP Terraform events and triggers the appropriate post-apply automation. |
+| `rulebooks/datadog.yaml` | Listens for Datadog webhook events and evaluates them against automation conditions. |
 
-Listens for HCP Terraform events and triggers the appropriate post-apply automation.
+### Terraform
 
 Terraform events are routed into AAP workflows that determine which infrastructure changed and which cloud-specific automation should run.
 
-### rulebooks/datadog.yaml
-
-Listens for Datadog webhook events and evaluates them against automation conditions.
+### Datadog
 
 The current implementation handles Windows C: drive disk-space alerts for AAP-managed Azure servers and launches the corresponding remediation Job Template.
 
@@ -64,31 +93,26 @@ The current implementation handles Windows C: drive disk-space alerts for AAP-ma
 
 The Terraform-related playbooks handle post-apply processing and cloud-specific routing.
 
-### playbooks/terraform_cloud_post_apply.yaml
-
-Processes Terraform plan information and determines which resources require post-provisioning automation.
-
-It identifies changes across supported cloud providers and operating systems and routes them to the appropriate AAP workflows.
-
-### playbooks/aws_terraform_cloud_post_apply.yaml
-
-Handles Terraform post-apply processing for AWS infrastructure.
-
-### playbooks/azure_terraform_cloud_post_apply.yaml
-
-Handles Terraform post-apply processing for Azure infrastructure.
-
-### playbooks/eda_launch_post_apply.yaml
-
-Supports launching post-apply automation from Event-Driven Ansible.
-
-### playbooks/linux_bootstrap_aws_dispatcher.yaml
-
-Routes AWS Linux bootstrap requests to the appropriate automation based on the target environment and required credentials.
+| Playbook | Purpose |
+|---|---|
+| `terraform_cloud_post_apply.yaml` | Processes Terraform plan information, determines resource changes, and routes automation based on cloud provider and operating system. |
+| `aws_terraform_cloud_post_apply.yaml` | Handles Terraform post-apply processing for AWS infrastructure. |
+| `azure_terraform_cloud_post_apply.yaml` | Handles Terraform post-apply processing for Azure infrastructure. |
+| `eda_launch_post_apply.yaml` | Supports launching post-apply automation from Event-Driven Ansible. |
+| `linux_bootstrap_aws_dispatcher.yaml` | Routes AWS Linux bootstrap requests based on the target environment and required credentials. |
+| `test_workflow_node_credential.yaml` | Supports testing AAP workflow node credential behavior. |
 
 ## Server Actions
 
 The `playbooks/actions/` directory contains reusable server-level actions that can be triggered by event-driven automation.
+
+Actions are organized by operating system:
+
+```text
+playbooks/actions/
+├── linux/
+└── windows/
+```
 
 Current actions include:
 
@@ -99,7 +123,15 @@ Server actions are intended to be reusable by multiple event sources rather than
 
 For example:
 
-Datadog → datadog.yaml → Windows - Disk Space Remediation → windows_disk_space.yaml
+```text
+Datadog
+   ↓
+datadog.yaml
+   ↓
+Windows - Disk Space Remediation
+   ↓
+windows_disk_space.yaml
+```
 
 ## Terraform Routing
 
@@ -107,7 +139,22 @@ Terraform automation does not directly perform all server configuration.
 
 Instead, Terraform changes are evaluated and routed to the appropriate AAP automation.
 
-HCP Terraform → terraform.yaml → terraform_cloud_post_apply.yaml → Determine cloud provider / operating system / resource changes → Appropriate AAP workflow → Bootstrap / configuration automation
+```text
+HCP Terraform
+      ↓
+terraform.yaml
+      ↓
+terraform_cloud_post_apply.yaml
+      ↓
+Determine:
+  - Cloud provider
+  - Operating system
+  - Resource changes
+      ↓
+Appropriate AAP workflow
+      ↓
+Bootstrap / configuration automation
+```
 
 This allows the same Terraform integration to support different execution paths for AWS and Azure infrastructure.
 
@@ -121,7 +168,23 @@ The current Windows disk-space workflow uses Datadog tags and event data to iden
 
 For the initial Azure implementation:
 
-Datadog → Composite disk-space alert → Webhook → AAP Event Stream → datadog.yaml → Windows - Disk Space Remediation → Azure Inventory → Affected Windows host
+```text
+Datadog
+      ↓
+Composite disk-space alert
+      ↓
+Datadog Webhook
+      ↓
+AAP Event Stream
+      ↓
+datadog.yaml
+      ↓
+Windows - Disk Space Remediation
+      ↓
+Azure Inventory
+      ↓
+Affected Windows host
+```
 
 The remediation Job Template receives the affected hostname from the Datadog event and uses it as the AAP job limit, ensuring that the automation targets the server that generated the alert.
 
@@ -142,9 +205,9 @@ External systems generate events that trigger AAP automation rather than relying
 
 ### Separation of Routing and Execution
 
-Rulebooks determine when and why automation should run.
+Rulebooks determine **when and why** automation should run.
 
-Playbooks determine what should happen to the target system.
+Playbooks determine **what** should happen to the target system.
 
 ### Targeted Execution
 
@@ -187,7 +250,7 @@ Additional integrations and remediation actions will be added as the platform ex
 
 ## Future Direction
 
-This repository is evolving into a broader AAP integration and event-driven automation platform.
+This repository is evolving into a broader **AAP integration and event-driven automation platform**.
 
 Planned capabilities include:
 
@@ -215,6 +278,6 @@ The long-term goal is to provide a common event-driven automation layer where ex
 
 ## Ownership
 
-HTS SRE
+**HTS SRE**
 
 This repository is maintained as part of the Hearst Technology Services SRE automation platform.
