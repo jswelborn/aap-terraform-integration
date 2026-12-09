@@ -10,22 +10,16 @@
         port: 5020
 
   rules:
-    - name: Remediate test Windows C drive disk space
+    - name: Test Windows C drive remediation trigger
       condition: >-
         event.payload.event_type == "composite_monitor"
         and event.payload.status == "Triggered"
         and event.payload.host == "hts001cldjsw001"
-        and "device:c:" in event.payload.tags
-        and "operating_system:windows" in event.payload.tags
-        and "bootstrap:ansible_automation_platform" in event.payload.tags
       actions:
-        - run_job_template:
-            name: "Windows - Disk Space Remediation"
-            organization: "HTS SRE"
-            job_args:
-              limit: "{{ event.payload.host }}"
-              extra_vars:
-                target_host: "{{ event.payload.host }}"
-                drive_letter: "C:"
-                datadog_status: "{{ event.payload.status }}"
-                datadog_event_type: "{{ event.payload.event_type }}"
+        - debug:
+            msg:
+              - "Datadog disk space trigger matched"
+              - "Host: {{ event.payload.host }}"
+              - "Status: {{ event.payload.status }}"
+              - "Event type: {{ event.payload.event_type }}"
+              - "Tags: {{ event.payload.tags }}"
