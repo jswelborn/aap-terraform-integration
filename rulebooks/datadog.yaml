@@ -17,6 +17,7 @@
         and event.payload.host == "hts001cldjsw001"
         and event.payload.tags is search("device:c:")
         and event.payload.tags is search("operating_system:windows")
+        and event.payload.tags is search("bootstrap:ansible_automation_platform")
       actions:
         - debug:
             msg:
