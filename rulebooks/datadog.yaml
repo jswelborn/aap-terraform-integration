@@ -10,16 +10,38 @@
         port: 5020
 
   rules:
-    - name: Remediate Windows C drive disk space
+
+    - name: Remediate Windows C drive disk space - Azure
       condition: >-
         event.payload.event_type == "composite_monitor"
         and event.payload.status == "Triggered"
         and event.payload.tags is search("device:c:")
         and event.payload.tags is search("operating_system:windows")
         and event.payload.tags is search("bootstrap:ansible_automation_platform")
+        and event.payload.tags is search("cloud_provider:azure")
       actions:
         - run_job_template:
-            name: "Windows - Disk Space Remediation"
+            name: "Windows-disk-space-remediation-azure"
+            organization: "HTS SRE"
+            job_args:
+              limit: "{{ event.payload.host }}"
+              extra_vars:
+                target_host: "{{ event.payload.host }}"
+                drive_letter: "C:"
+                datadog_status: "{{ event.payload.status }}"
+                datadog_event_type: "{{ event.payload.event_type }}"
+
+    - name: Remediate Windows C drive disk space - AWS
+      condition: >-
+        event.payload.event_type == "composite_monitor"
+        and event.payload.status == "Triggered"
+        and event.payload.tags is search("device:c:")
+        and event.payload.tags is search("operating_system:windows")
+        and event.payload.tags is search("supportteam:hts.sre@hearst.com")
+        and event.payload.tags is search("cloud_provider:aws")
+      actions:
+        - run_job_template:
+            name: "Windows-disk-space-remediation-aws"
             organization: "HTS SRE"
             job_args:
               limit: "{{ event.payload.host }}"
