@@ -14,7 +14,7 @@
     - name: Remediate Windows C drive disk space - Azure
       condition: >-
         event.payload.event_type == "composite_monitor"
-        and event.payload.status == "Triggered"
+        and event.payload.status == "Warn"
         and event.payload.tags is search("device:c:")
         and event.payload.tags is search("operating_system:windows")
         and event.payload.tags is search("bootstrap:ansible_automation_platform")
@@ -34,7 +34,7 @@
     - name: Remediate Windows C drive disk space - AWS
       condition: >-
         event.payload.event_type == "composite_monitor"
-        and event.payload.status == "Triggered"
+        and event.payload.status == "Warn"
         and event.payload.tags is search("device:c:")
         and event.payload.tags is search("operating_system:windows")
         and event.payload.tags is search("supportteam:hts.sre@hearst.com")
