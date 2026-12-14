@@ -3,10 +3,14 @@
   hosts: all
   gather_facts: true
 
+  vars:
+    windows_disk_space_threshold: 90
+
   tasks:
     - name: Check C drive disk usage before remediation
       ansible.windows.win_shell: |
         $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+
         [PSCustomObject]@{
           Drive = $drive.DeviceID
           SizeGB = [math]::Round($drive.Size / 1GB, 2)
@@ -16,37 +20,171 @@
       register: windows_disk_before
       changed_when: false
 
+    - name: Parse C drive usage before remediation
+      ansible.builtin.set_fact:
+        windows_disk_before_data: "{{ windows_disk_before.stdout | trim | from_json }}"
+
     - name: Show C drive usage before remediation
       ansible.builtin.debug:
-        msg: "{{ windows_disk_before.stdout | trim }}"
+        msg:
+          - "C: size: {{ windows_disk_before_data.SizeGB }} GB"
+          - "C: free: {{ windows_disk_before_data.FreeGB }} GB"
+          - "C: used: {{ windows_disk_before_data.UsedPercent }}%"
 
     - name: Check whether C Temp directory exists
       ansible.windows.win_stat:
         path: C:\Temp
       register: windows_temp_directory
 
-    - name: Delete files from C Temp directory
+    - name: Clean C Temp directory
       ansible.windows.win_shell: |
-        $path = 'C:\Temp'
-
-        Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue |
+        Get-ChildItem -LiteralPath 'C:\Temp' -Force -ErrorAction SilentlyContinue |
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+      register: windows_c_temp_cleanup
+      changed_when: true
       when:
         - windows_temp_directory.stat.exists
         - windows_temp_directory.stat.isdir
 
-    - name: Check C drive disk usage after remediation
+    - name: Clean Windows user temporary files
+      ansible.windows.win_shell: |
+        Remove-Item -Path "$env:TEMP\*" -Recurse -Force -ErrorAction SilentlyContinue
+      register: windows_user_temp_cleanup
+      changed_when: true
+
+    - name: Clean Windows system temporary files
+      ansible.windows.win_shell: |
+        cmd.exe /c 'del /q/f/s "%WINDIR%\TEMP\*" > nul 2>&1'
+      register: windows_system_temp_cleanup
+      changed_when: true
+
+    - name: Clean hidden Windows system temporary files
+      ansible.windows.win_shell: |
+        cmd.exe /c 'del /q/f/s /a:h "%WINDIR%\TEMP\*" > nul 2>&1'
+      register: windows_hidden_temp_cleanup
+      changed_when: true
+
+    - name: Check whether Windows Installer patch cache exists
+      ansible.windows.win_stat:
+        path: 'C:\Windows\Installer\$PatchCache$'
+      register: windows_patch_cache
+
+    - name: Clean Windows Installer patch cache
+      ansible.windows.win_shell: |
+        Remove-Item -LiteralPath 'C:\Windows\Installer\$PatchCache$' -Recurse -Force -ErrorAction SilentlyContinue
+      register: windows_patch_cache_cleanup
+      changed_when: true
+      when:
+        - windows_patch_cache.stat.exists
+        - windows_patch_cache.stat.isdir
+
+    - name: Empty C drive Recycle Bin
+      ansible.windows.win_shell: |
+        Clear-RecycleBin -DriveLetter C -Force -ErrorAction SilentlyContinue
+      register: windows_recycle_bin_cleanup
+      changed_when: true
+      failed_when: false
+
+    - name: Check C drive disk usage after standard cleanup
       ansible.windows.win_shell: |
         $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+
         [PSCustomObject]@{
           Drive = $drive.DeviceID
           SizeGB = [math]::Round($drive.Size / 1GB, 2)
           FreeGB = [math]::Round($drive.FreeSpace / 1GB, 2)
           UsedPercent = [math]::Round((1 - ($drive.FreeSpace / $drive.Size)) * 100, 2)
         } | ConvertTo-Json -Compress
-      register: windows_disk_after
+      register: windows_disk_after_cleanup
       changed_when: false
 
-    - name: Show C drive usage after remediation
+    - name: Parse C drive usage after standard cleanup
+      ansible.builtin.set_fact:
+        windows_disk_after_cleanup_data: "{{ windows_disk_after_cleanup.stdout | trim | from_json }}"
+
+    - name: Show C drive usage after standard cleanup
       ansible.builtin.debug:
-        msg: "{{ windows_disk_after.stdout | trim }}"
+        msg:
+          - "C: free after cleanup: {{ windows_disk_after_cleanup_data.FreeGB }} GB"
+          - "C: used after cleanup: {{ windows_disk_after_cleanup_data.UsedPercent }}%"
+
+    - name: Check whether DISM is already running
+      ansible.windows.win_shell: |
+        $process = Get-Process -Name dism -ErrorAction SilentlyContinue
+
+        if ($process) {
+          "running"
+        }
+        else {
+          "not_running"
+        }
+      register: windows_dism_process
+      changed_when: false
+
+    - name: Determine whether DISM remediation is required
+      ansible.builtin.set_fact:
+        windows_dism_required: >-
+          {{
+            windows_disk_after_cleanup_data.UsedPercent | float
+            >= windows_disk_space_threshold
+          }}
+
+    - name: Show DISM decision
+      ansible.builtin.debug:
+        msg:
+          - "DISM threshold: {{ windows_disk_space_threshold }}%"
+          - "Current C: usage: {{ windows_disk_after_cleanup_data.UsedPercent }}%"
+          - "DISM already running: {{ windows_dism_process.stdout | trim }}"
+          - "DISM required: {{ windows_dism_required }}"
+
+    - name: Run DISM component cleanup
+      ansible.windows.win_command:
+        cmd: DISM.exe /Online /Cleanup-Image /StartComponentCleanup
+      register: windows_dism_cleanup
+      when:
+        - windows_dism_required
+        - windows_dism_process.stdout | trim == "not_running"
+
+    - name: Report that DISM was skipped because it is already running
+      ansible.builtin.debug:
+        msg: "DISM cleanup was already running on the server. A second DISM process was not started."
+      when:
+        - windows_dism_required
+        - windows_dism_process.stdout | trim == "running"
+
+    - name: Check C drive disk usage after DISM
+      ansible.windows.win_shell: |
+        $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+
+        [PSCustomObject]@{
+          Drive = $drive.DeviceID
+          SizeGB = [math]::Round($drive.Size / 1GB, 2)
+          FreeGB = [math]::Round($drive.FreeSpace / 1GB, 2)
+          UsedPercent = [math]::Round((1 - ($drive.FreeSpace / $drive.Size)) * 100, 2)
+        } | ConvertTo-Json -Compress
+      register: windows_disk_final
+      changed_when: false
+
+    - name: Parse final C drive usage
+      ansible.builtin.set_fact:
+        windows_disk_final_data: "{{ windows_disk_final.stdout | trim | from_json }}"
+
+    - name: Show final C drive usage
+      ansible.builtin.debug:
+        msg:
+          - "C: size: {{ windows_disk_final_data.SizeGB }} GB"
+          - "C: free: {{ windows_disk_final_data.FreeGB }} GB"
+          - "C: used: {{ windows_disk_final_data.UsedPercent }}%"
+
+    - name: Report remediation result
+      ansible.builtin.debug:
+        msg:
+          - "Initial C: usage: {{ windows_disk_before_data.UsedPercent }}%"
+          - "After standard cleanup: {{ windows_disk_after_cleanup_data.UsedPercent }}%"
+          - "Final C: usage: {{ windows_disk_final_data.UsedPercent }}%"
+          - "Initial free space: {{ windows_disk_before_data.FreeGB }} GB"
+          - "Final free space: {{ windows_disk_final_data.FreeGB }} GB"
+          - "Free space recovered: {{ (windows_disk_final_data.FreeGB | float - windows_disk_before_data.FreeGB | float) | round(2) }} GB"
+          - "DISM required: {{ windows_dism_required }}"
+          - "DISM was already running: {{ windows_dism_process.stdout | trim == 'running' }}"
+          - "Remediation threshold: {{ windows_disk_space_threshold }}%"
