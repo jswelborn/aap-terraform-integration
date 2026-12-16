@@ -64,20 +64,6 @@
       register: windows_hidden_temp_cleanup
       changed_when: true
 
-    - name: Check whether Windows Installer patch cache exists
-      ansible.windows.win_stat:
-        path: 'C:\Windows\Installer\$PatchCache$'
-      register: windows_patch_cache
-
-    - name: Clean Windows Installer patch cache
-      ansible.windows.win_shell: |
-        Remove-Item -LiteralPath 'C:\Windows\Installer\$PatchCache$' -Recurse -Force -ErrorAction SilentlyContinue
-      register: windows_patch_cache_cleanup
-      changed_when: true
-      when:
-        - windows_patch_cache.stat.exists
-        - windows_patch_cache.stat.isdir
-
     - name: Empty C drive Recycle Bin
       ansible.windows.win_shell: |
         Clear-RecycleBin -DriveLetter C -Force -ErrorAction SilentlyContinue
